@@ -25,10 +25,12 @@ jobs:
   windows:
     needs: check
     uses: ./.github/workflows/windows.yml
+    secrets: inherit
 
   linux:
     needs: check
     uses: ./.github/workflows/linux.yml
+    secrets: inherit
 
   macos:
     needs: check
@@ -41,6 +43,8 @@ jobs:
     permissions:
       contents: write
     steps:
+      - uses: actions/checkout@v4
+
       - uses: actions/download-artifact@v4
         with:
           path: dist
@@ -48,6 +52,15 @@ jobs:
           # Partner Center only).
           pattern: Wit-*
           merge-multiple: true
+
+      # The manifest the installed apps read to find updates. They fetch it
+      # from releases/latest/download/latest.json, so they only see it once
+      # this release is published as the latest.
+      - name: Write latest.json
+        run: |
+          python3 desktop/updater-manifest.py dist "${GITHUB_REF_NAME#v}" \
+            "https://github.com/$GITHUB_REPOSITORY/releases/download/$GITHUB_REF_NAME" > dist/latest.json
+          cat dist/latest.json
 
       - name: Draft the release
         env:

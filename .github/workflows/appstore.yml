@@ -94,6 +94,12 @@ jobs:
           app=../target/universal-apple-darwin/release/bundle/macos/Wit.app
           codesign -d --entitlements - "$app"
           codesign --verify --deep --strict "$app"
+          # The store updates this build, so it must not carry Wit's own
+          # updater (built only with --features updater; desktop/src/updates.rs).
+          if grep -q -a -r "tauri-plugin-updater" "$app/Contents/MacOS"; then
+            echo "::error::The App Store build contains the updater"
+            exit 1
+          fi
 
       - name: Make the .pkg
         run: |

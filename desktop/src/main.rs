@@ -14,11 +14,16 @@ use url::Url;
 
 #[cfg(target_os = "macos")]
 mod bookmarks;
+#[cfg(feature = "updater")]
+mod updates;
 
 fn main() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default()
         .plugin(tauri_plugin_dialog::init())
-        .plugin(tauri_plugin_opener::init())
+        .plugin(tauri_plugin_opener::init());
+    #[cfg(feature = "updater")]
+    let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
+    builder
         .setup(|app| {
             if let Err(e) = start(app) {
                 let handle = app.handle().clone();
@@ -37,8 +42,7 @@ fn main() {
 fn start(app: &mut App) -> anyhow::Result<()> {
     let router = wit::router(config(app)?)?;
 
-    // Port 0: the OS picks a free port, so this never clashes with `wit` on 7700.
-    let listener = tauri::async_runtime::block_on(tokio::net::TcpListener::bind("127.0.0.1:0"))?;
+    let listener = tauri::async_runtime::block_on(listen(app))?;
     let origin = Url::parse(&format!("http://{}/", listener.local_addr()?))?;
     tauri::async_runtime::spawn(async move {
         if let Err(e) = axum::serve(listener, router).await {
@@ -69,7 +73,31 @@ fn start(app: &mut App) -> anyhow::Result<()> {
             NewWindowResponse::Deny
         })
         .build()?;
+    #[cfg(feature = "updater")]
+    updates::spawn(app.handle());
     Ok(())
+}
+
+/// The editor keeps its preferences (theme, font, text size…) in the web
+/// view's storage, which belongs to the page's address, port included. So Wit
+/// reuses the port it had last time, saved in `port.txt` in its settings
+/// folder, and only takes a new one (and saves it) when that port is busy.
+/// Port 0 lets the OS pick a free one, which never clashes with `wit` on 7700.
+async fn listen(app: &App) -> anyhow::Result<tokio::net::TcpListener> {
+    let file = app.path().app_config_dir()?.join("port.txt");
+    let saved = std::fs::read_to_string(&file).ok().and_then(|s| s.trim().parse::<u16>().ok()).filter(|p| *p != 0);
+    if let Some(port) = saved {
+        if let Ok(listener) = tokio::net::TcpListener::bind(("127.0.0.1", port)).await {
+            return Ok(listener);
+        }
+    }
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await?;
+    let port = listener.local_addr()?.port();
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(&file, port.to_string());
+    Ok(listener)
 }
 
 /// Bundled resources sit next to the app; the workspace file lives in the

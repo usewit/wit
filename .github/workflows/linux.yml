@@ -38,15 +38,24 @@ jobs:
 
       - name: Build the AppImage, .deb and .rpm
         working-directory: desktop
+        env:
+          # Signs the update files (desktop/tauri.updater.conf.json); the key is
+          # in ~/projects/infra/wit-updater on the maintainer's machine.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           # The web app is already built above.
-          npx -y @tauri-apps/cli@2 build --config '{"build":{"beforeBuildCommand":""}}'
+          npx -y @tauri-apps/cli@2 build --features updater \
+            --config '{"build":{"beforeBuildCommand":""}}' --config tauri.updater.conf.json
 
       - uses: actions/upload-artifact@v4
         with:
           name: Wit-Linux
           path: |
             target/release/bundle/appimage/*.AppImage
+            target/release/bundle/appimage/*.AppImage.sig
             target/release/bundle/deb/*.deb
+            target/release/bundle/deb/*.deb.sig
             target/release/bundle/rpm/*.rpm
+            target/release/bundle/rpm/*.rpm.sig
           if-no-files-found: error

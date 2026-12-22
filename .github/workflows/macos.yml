@@ -74,6 +74,9 @@ jobs:
           ID: ${{ secrets.APPLE_ID }}
           ID_PASSWORD: ${{ secrets.APPLE_PASSWORD }}
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          # Signs the update files (desktop/tauri.updater.conf.json).
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
           # Tauri acts on these as soon as they exist, even empty, so a
           # missing secret must leave its variable unset.
@@ -88,11 +91,20 @@ jobs:
             fi
           fi
           # The web app is already built above.
-          npx -y @tauri-apps/cli@2 build --target universal-apple-darwin \
-            --config '{"build":{"beforeBuildCommand":""}}'
+          npx -y @tauri-apps/cli@2 build --target universal-apple-darwin --features updater \
+            --config '{"build":{"beforeBuildCommand":""}}' --config tauri.updater.conf.json
+          # The updater downloads Wit.app as a signed .tar.gz, not the .dmg.
+          # Name it after the version, like the other release files.
+          version=$(jq -r .version tauri.conf.json)
+          cd ../target/universal-apple-darwin/release/bundle/macos
+          mv Wit.app.tar.gz "Wit_${version}_universal.app.tar.gz"
+          mv Wit.app.tar.gz.sig "Wit_${version}_universal.app.tar.gz.sig"
 
       - uses: actions/upload-artifact@v4
         with:
           name: Wit-macOS
-          path: target/universal-apple-darwin/release/bundle/dmg/*.dmg
+          path: |
+            target/universal-apple-darwin/release/bundle/dmg/*.dmg
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz
+            target/universal-apple-darwin/release/bundle/macos/*.app.tar.gz.sig
           if-no-files-found: error

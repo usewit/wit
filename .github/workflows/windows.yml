@@ -35,9 +35,17 @@ jobs:
       - name: Build the installer
         working-directory: desktop
         shell: bash
+        env:
+          # Signs the update files (desktop/tauri.updater.conf.json); the key is
+          # in ~/projects/infra/wit-updater on the maintainer's machine.
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
         run: |
-          # The web app is already built above.
-          npx -y @tauri-apps/cli@2 build --bundles nsis --config '{"build":{"beforeBuildCommand":""}}'
+          # The web app is already built above. With the updater: the installed
+          # app updates itself, the portable zip only says a new version is out,
+          # and the Store package never checks (desktop/src/updates.rs).
+          npx -y @tauri-apps/cli@2 build --bundles nsis --features updater \
+            --config '{"build":{"beforeBuildCommand":""}}' --config tauri.updater.conf.json
 
       # A folder to run without installing, for Scoop: the exe with its
       # resources beside it, the same ones the installer carries.
@@ -98,5 +106,6 @@ jobs:
           name: Wit-Windows
           path: |
             target/release/bundle/nsis/*-setup.exe
+            target/release/bundle/nsis/*-setup.exe.sig
             target/release/bundle/*-portable.zip
           if-no-files-found: error

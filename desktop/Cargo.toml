@@ -1,7 +1,7 @@
 [package]
 name = "wit-desktop"
 license = "MIT"
-version = "0.2.3"
+version = "0.2.4"
 edition = "2024"
 
 [build-dependencies]
@@ -14,12 +14,18 @@ wit = { path = ".." }
 tauri = { version = "2", features = [] }
 tauri-plugin-dialog = "2"
 tauri-plugin-opener = "2"
-tokio = { version = "1", features = ["net"] }
+# Self-update for the standalone builds only (see src/updates.rs); the store builds leave it out.
+tauri-plugin-updater = { version = "2", optional = true }
+serde_json = "1"
+tokio = { version = "1", features = ["net", "time"] }
 url = "2"
+
+[features]
+# Release workflows build with `--features updater`; local and App Store builds don't.
+updater = ["dep:tauri-plugin-updater"]
 
 # App Store sandbox: remember the folders people open (security-scoped bookmarks).
 [target.'cfg(target_os = "macos")'.dependencies]
 base64 = "0.22"
 objc2 = "0.6"
 objc2-foundation = { version = "0.3", features = ["NSURL", "NSData", "NSString", "NSError", "NSArray"] }
-serde_json = "1"
